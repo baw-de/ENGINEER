@@ -1,11 +1,12 @@
 import contextlib
 import io
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 
 from engineer import EngineerInputError, FlapGate
 
 from ..schemas import FlapGateRequest, FlapGateResult
+from .utils.api_errors import api_error_helper
 
 router = APIRouter()
 
@@ -31,10 +32,7 @@ def compute_flap_gate(req: FlapGateRequest) -> FlapGateResult:
             )
     except EngineerInputError as exc:
         # Input validation error coming from the core ENGINEER library
-        raise HTTPException(
-            status_code=422,
-            detail={"message": "Invalid flap gate input parameters.", "errors": exc.messages},
-        ) from exc
+        raise api_error_helper(422, "input_invalid", "Invalid flap gate input parameters.", exc.messages) from exc
 
     # Parse captured warnings (only unique warnings)
     warnings = []

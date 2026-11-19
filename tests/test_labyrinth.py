@@ -219,7 +219,7 @@ class TestLabyrinthAPI:
 
         data = response.json()
         assert "detail" in data
-        assert "stl generation failed" in data["detail"].lower()
+        assert any(err["type"] == "stl_generation_failed" for err in data["detail"])
 
     def test_optimize_labyrinth_endpoint(self, client):
         request_data = {

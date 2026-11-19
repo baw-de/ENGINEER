@@ -4,7 +4,7 @@ import logging
 import os
 import tempfile
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi import APIRouter, BackgroundTasks
 from starlette.responses import FileResponse
 
 import STL_function
@@ -12,9 +12,11 @@ from engineer import EngineerInputError, Labyrinth, optimize_labyrinth_geometry
 
 try:
     # Works when imported as server.app.routes.*
+    from server.app.routes.utils.api_errors import api_error_helper
     from server.app.routes.utils.plot_helpers import store_plot_source
 except ModuleNotFoundError:
     # Fallback for flatter package layouts.
+    from .utils.api_errors import api_error_helper
     from .utils.plot_helpers import store_plot_source
 from ..schemas import LabyrinthOptimizeRequest, LabyrinthOptimizeResult, LabyrinthRequest, LabyrinthResult
 
@@ -56,10 +58,7 @@ def compute_labyrinth(req: LabyrinthRequest) -> LabyrinthResult:
             )
     except EngineerInputError as exc:
         # Input validation error coming from the core ENGINEER library
-        raise HTTPException(
-            status_code=422,
-            detail={"message": "Invalid labyrinth input parameters.", "errors": exc.messages},
-        ) from exc
+        raise api_error_helper(422, "input_invalid", "Invalid labyrinth input parameters.", exc.messages) from exc
 
     # Parse captured warnings (only unique warnings)
     warnings = []
@@ -117,7 +116,7 @@ def download_labyrinth_stl(req: LabyrinthRequest, background_tasks: BackgroundTa
     except Exception as exc:
         _remove_file(temp_file.name)
         logging.getLogger(__name__).error(f"STL generation failed: {exc}", exc_info=True)
-        raise HTTPException(status_code=422, detail="STL generation failed with the provided labyrinth parameters.") from exc
+        raise api_error_helper(422, "stl_generation_failed", "STL generation failed with the provided labyrinth parameters.") from exc
 
     background_tasks.add_task(_remove_file, temp_file.name)
     return FileResponse(
@@ -164,17 +163,11 @@ def download_optimized_labyrinth_stl(req: LabyrinthOptimizeRequest, background_t
         )
     except EngineerInputError as exc:
         _remove_file(temp_file.name)
-        raise HTTPException(
-            status_code=422,
-            detail={
-                "message": "Optimization failed due to invalid inputs.",
-                "errors": exc.messages,
-            },
-        ) from exc
+        raise api_error_helper(422, "optimization_failed", "Optimization failed due to invalid inputs.", exc.messages) from exc
     except Exception as exc:
         _remove_file(temp_file.name)
         logging.getLogger(__name__).error(f"Optimized STL generation failed: {exc}", exc_info=True)
-        raise HTTPException(status_code=422, detail="STL generation failed for the optimized labyrinth geometry.") from exc
+        raise api_error_helper(422, "stl_generation_failed", "STL generation failed for the optimized labyrinth geometry.") from exc
 
     background_tasks.add_task(_remove_file, temp_file.name)
     return FileResponse(
@@ -209,13 +202,7 @@ def optimize_labyrinth(req: LabyrinthOptimizeRequest) -> LabyrinthOptimizeResult
             )
     except EngineerInputError as exc:
         # Input validation error during optimization
-        raise HTTPException(
-            status_code=422,
-            detail={
-                "message": "Optimization failed due to invalid inputs.",
-                "errors": exc.messages,
-            },
-        ) from exc
+        raise api_error_helper(422, "optimization_failed", "Optimization failed due to invalid inputs.", exc.messages) from exc
 
     # Parse captured warnings from optimization (only unique warnings)
     warnings = []

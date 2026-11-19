@@ -2,16 +2,18 @@ import contextlib
 import io
 
 import numpy as np
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from matplotlib import pyplot as plt
 
 from engineer import EngineerInputError, FlapGate, Labyrinth, operational_model
 
 try:
     # Works when imported as server.app.routes.*
+    from server.app.routes.utils.api_errors import api_error_helper
     from server.app.routes.utils.plot_helpers import capture_current_figure_svg_bytes, store_plot_svg_bytes
 except ModuleNotFoundError:
     # Fallback for flatter package layouts.
+    from .utils.api_errors import api_error_helper
     from .utils.plot_helpers import capture_current_figure_svg_bytes, store_plot_svg_bytes
 from ..schemas import OperationalModelRequest, OperationalModelResult, OperationalPoint
 
@@ -80,10 +82,7 @@ def compute_operational_model(req: OperationalModelRequest) -> OperationalModelR
             store_plot_svg_bytes("operational", capture_current_figure_svg_bytes())
     except EngineerInputError as exc:
         # Explicitly surface detailed validation messages coming from the ENGINEER core
-        raise HTTPException(
-            status_code=422,
-            detail={"message": "Operational model input is invalid.", "errors": exc.messages},
-        ) from exc
+        raise api_error_helper(422, "input_invalid", "Operational model input is invalid.", exc.messages) from exc
     finally:
         plt.close("all")
 
