@@ -111,7 +111,7 @@ class TestOperationalAPI:
         assert any("SohleHoehe Wert ist negativ." in warning for warning in data["warnings"])
 
     def test_compute_operational_endpoint_invalid_input(self, client):
-        # Provoke ENGINEER input validation error via invalid geometry parameter (D=0)
+        # D <= 0 is rejected by request validation
         request_data = {
             "bottom_level": 0.1,
             "downstream_water_level": 1.8,
@@ -142,9 +142,8 @@ class TestOperationalAPI:
 
         data = response.json()
         assert "detail" in data
-        if isinstance(data["detail"], dict):
-            assert "message" in data["detail"]
-            assert "errors" in data["detail"]
+        errors = data["detail"]
+        assert any(err["loc"][-1] == "D" and err["type"] == "greater_than" for err in errors)
 
     def test_compute_operational_endpoint_missing_required_param(self, client):
         # Test that missing required parameters return 422 with validation error

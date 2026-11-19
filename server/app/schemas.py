@@ -14,8 +14,8 @@ class LabyrinthRequest(BaseModel):
     labyrinth_height: confloat(gt=0) = Field(..., description="Labyrinth weir height [m]")
     labyrinth_length: confloat(gt=0) = Field(..., description="Labyrinth weir length in flow direction [m]")
     labyrinth_key_angle: confloat(gt=0) = Field(..., description="Key angle [degree]")
-    D: float = Field(0.5, description="Front wall width [m]")
-    t: float = Field(0.3, description="Key wall thickness [m]")
+    D: confloat(gt=0) = Field(0.5, description="Front wall width [m]")
+    t: confloat(gt=0) = Field(0.3, description="Key wall thickness [m]")
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -41,7 +41,7 @@ class LabyrinthOptimizeRequest(BaseModel):
     labyrinth_width: confloat(gt=0) = Field(..., description="Available width for the labyrinth weir [m]")
     labyrinth_height: confloat(gt=0) = Field(..., description="Available crest height (design upstream level) [m]")
     labyrinth_length_max: confloat(gt=0) = Field(..., description="Available length in flow direction [m]")
-    D: float = Field(0.5, description="Front wall width used for optimization [m]")
+    D: confloat(gt=0) = Field(0.5, description="Front wall width used for optimization [m]")
     t: float = Field(
         0.3,
         description=("Optional: T is not a parameter for the optimization itself but is required for generating an output geometry (STL). "),
@@ -87,7 +87,7 @@ class FlapGateRequest(BaseModel):
     @field_validator("flap_gate_angle")
     def flap_gate_angle_range(cls, value):
         if not 0 <= value <= 90:
-            raise ValueError("Klappenwinkel β muss im Bereich 0° ≤ β ≤ 90° liegen.")
+            raise ValueError("Flap gate angle β must be between 0° and 90°.")
         return value
 
 
@@ -99,7 +99,7 @@ class OperationalModelRequest(BaseModel):
     labyrinth_height: confloat(gt=0) = Field(..., description="Labyrinth weir height [m]")
     labyrinth_length: confloat(gt=0) = Field(..., description="Labyrinth weir length in flow direction [m]")
     labyrinth_key_angle: confloat(gt=0) = Field(..., description="Key angle [degree]")
-    D: float = Field(0.5, description="Front wall width [m]")
+    D: confloat(gt=0) = Field(0.5, description="Front wall width [m]")
     discharge_vector: list[confloat(gt=0)] = Field(..., max_length=500, description="Discharge vector [m³/s]")
     downstream_water_level_vector: list[float] = Field(..., max_length=500, description="Downstream water level vector [m]")
     interpolation_method: Literal["exponential", "linear", "quadratic", "cubic"] = Field(

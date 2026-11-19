@@ -142,7 +142,7 @@ class TestLabyrinthAPI:
         assert any("SohleHoehe Wert ist negativ." in warning for warning in data["warnings"])
 
     def test_compute_labyrinth_endpoint_invalid_input(self, client):
-        # Provoke ENGINEER input validation error via invalid geometry parameter
+        # D <= 0 is rejected by request validation
         request_data = {
             "bottom_level": 0.1,
             "downstream_water_level": 1.09,
@@ -160,10 +160,9 @@ class TestLabyrinthAPI:
 
         data = response.json()
         assert "detail" in data
-        assert "message" in data["detail"]
-        assert "errors" in data["detail"]
-        # Ensure the ENGINEER error mentions the offending parameter
-        assert any("D Wert" in err for err in data["detail"]["errors"])
+        # D <= 0 is now rejected by request validation (Pydantic), before ENGINEER runs
+        errors = data["detail"]
+        assert any(err["loc"][-1] == "D" and err["type"] == "greater_than" for err in errors)
 
     def test_compute_labyrinth_endpoint_missing_required_param(self, client):
         request_data = {
@@ -266,7 +265,7 @@ class TestLabyrinthAPI:
         assert any("SohleHoehe Wert ist negativ." in warning for warning in data["warnings"])
 
     def test_optimize_labyrinth_endpoint_invalid_input(self, client):
-        # Provoke ENGINEER input validation error during optimization via D=0
+        # D <= 0 is rejected by request validation
         request_data = {
             "bottom_level": 0.1,
             "downstream_water_level": 1.8,
@@ -282,9 +281,9 @@ class TestLabyrinthAPI:
 
         data = response.json()
         assert "detail" in data
-        assert "message" in data["detail"]
-        assert "errors" in data["detail"]
-        assert any("D Wert" in err for err in data["detail"]["errors"])
+        # D <= 0 is now rejected by request validation (Pydantic), before ENGINEER runs
+        errors = data["detail"]
+        assert any(err["loc"][-1] == "D" and err["type"] == "greater_than" for err in errors)
 
     def test_optimize_labyrinth_endpoint_missing_required_param(self, client):
         request_data = {
