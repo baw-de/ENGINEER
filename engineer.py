@@ -55,6 +55,7 @@ class EngineerInputError(Exception):
 
 plt.rcParams["text.usetex"] = False
 plt.rcParams["font.family"] = "serif"
+plt.rcParams["mathtext.fontset"] = "stix"  # Formelschrift serifenbetont, passend zu font.family = "serif"
 # plt.rcParams['font.serif'] = ['Cambria']
 plt.rcParams["font.size"] = 11
 plt.rcParams["axes.grid"] = True
@@ -404,7 +405,7 @@ class Labyrinth:  # this is only one geometry
             ax.add_patch(bogen)
 
             # Annotation text
-            ax.text(0.5 * (Labyrinth_wehr[3, 0] + Labyrinth_wehr[4, 0]), self.B + 0.2, "D", size=14)
+            ax.text(0.5 * (Labyrinth_wehr[3, 0] + Labyrinth_wehr[4, 0]), self.B + 0.2, r"$D$", size=14)
             # Beschriftung mit Versatz in Punkt, damit sie unabhängig vom Maßstab nicht auf den Maßlinien liegt
             ax.annotate(
                 r"$W_{\mathrm{LW}}$",
