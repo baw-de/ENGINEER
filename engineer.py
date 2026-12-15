@@ -381,28 +381,51 @@ class Labyrinth:  # this is only one geometry
             # Plotting
 
             ax.plot(Labyrinth_wehr[:, 0], Labyrinth_wehr[:, 1])
-            ax.set_ylim(-2, self.B + 2)
             ax.set_xlim(-2, self.W + 2)
+            ax.set_ylim(-2, self.B + 2)
 
-            # Plot Angle
-            # a = Arc((Labyrinth_wehr[1,0],Labyrinth_wehr[1,1]),1,1,0,0,45,color='red',lw=1)
-            a = Arc(
-                (Labyrinth_wehr[1, 0], Labyrinth_wehr[1, 1]),
-                1,
-                1,
+            # Abstände der Bemaßung zur Geometrie [m]
+            abstand = 0.7  # Abstand der Maßlinien W_LW (unten) und B_LW (links)
+
+            # Plot Angle: Fußpunkt der ersten schrägen Wand (Index 3), Bezug = Orthogonale zur Stirnwand
+            xp, yp = Labyrinth_wehr[3, 0], Labyrinth_wehr[3, 1]
+            r = min(1.5, 0.6 * self.B)  # Radius des Winkelbogens [m]
+            ax.plot([xp, xp], [yp, yp - 1.3 * r], color="red", lw=1, linestyle="--")  # Orthogonale zur Stirnwand
+            bogen = Arc(
+                (xp, yp),
+                2 * r,
+                2 * r,
                 angle=0,
-                theta1=0,
-                theta2=45,
+                theta1=270 - self.alpha,
+                theta2=270,
                 color="red",
                 lw=1,
             )
-            ax.add_patch(a)
+            ax.add_patch(bogen)
 
             # Annotation text
             ax.text(0.5 * (Labyrinth_wehr[3, 0] + Labyrinth_wehr[4, 0]), self.B + 0.2, "D", size=14)
-            ax.text(0.5 * Labyrinth_wehr[-1, 0], -0.1, r"$W_{\mathrm{LW}}$", size=14)
-            ax.text(0, 0.5 * self.B, r"$B_{\mathrm{LW}}$", size=14)
-            ax.text(Labyrinth_wehr[1, 0] + 0.5, Labyrinth_wehr[1, 1] + 0.2, r"$\alpha$", size=14)
+            # Beschriftung mit Versatz in Punkt, damit sie unabhängig vom Maßstab nicht auf den Maßlinien liegt
+            ax.annotate(
+                r"$W_{\mathrm{LW}}$",
+                (0.5 * Labyrinth_wehr[-1, 0], -abstand),
+                xytext=(0, -6),
+                textcoords="offset points",
+                size=14,
+                ha="center",
+                va="top",
+            )
+            ax.annotate(
+                r"$B_{\mathrm{LW}}$",
+                (-abstand, 0.5 * self.B),
+                xytext=(-5, 0),
+                textcoords="offset points",
+                size=14,
+                rotation=90,
+                ha="right",
+                va="center",
+            )
+            ax.text(xp + 0.1, yp - 0.7 * r, r"$\alpha$", size=14, color="red", ha="left", va="center")
 
             # Annotation arrows
             ax.annotate(
@@ -411,18 +434,21 @@ class Labyrinth:  # this is only one geometry
                 (Labyrinth_wehr[3, 0] - 0.1, self.B + 0.1),
                 arrowprops=dict(arrowstyle="<->", color="black"),
             )
+            # W_LW: Maßlinie unterhalb
             ax.annotate(
                 "",
-                (Labyrinth_wehr[-1, 0], -0.25),
-                (Labyrinth_wehr[0, 0], -0.25),
+                (Labyrinth_wehr[-1, 0], -abstand),
+                (Labyrinth_wehr[0, 0], -abstand),
                 arrowprops=dict(arrowstyle="<->", color="black"),
             )
+            # B_LW: Maßlinie links der Geometrie
             ax.annotate(
                 "",
-                (0, self.B),
-                (Labyrinth_wehr[0, 0], 0),
+                (-abstand, self.B),
+                (-abstand, 0),
                 arrowprops=dict(arrowstyle="<->", color="black"),
             )
+
 
             if os.environ.get("SERVER_MODE") != "1":
                 plt.show()
