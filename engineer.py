@@ -1302,14 +1302,25 @@ def operational_model(
             ax[0].set_ylabel("UW [m ü. NHN]")
             ax[0].scatter(discharge_vector, downstream_water_level_vector)
 
-            ax[1].plot(Q_UW[:, 0], Lab_upstream, label="Mit labyrinth")
+            ax[1].plot(Q_UW[:, 0], Lab_upstream) #, label="Labyrinth")
             # ax[1].scatter(discharge_vector, upstream_water_level_vector, label="Ohne Labyrinth")
             ax[1].set_ylabel("OW [m ü. NHN]")
-            ax[1].legend()
+            # ax[1].legend()
 
-            ax[2].plot(Q_UW[:, 0], Lab_hu)
-            ax[2].set_ylabel("Oberfallhöhe [m]")
-            ax[2].set_xlabel("Abfluss [m³/s]")
+            ax[2].plot(Q_UW[:, 0], Lab_hu, color="b")
+            ax[2].set_ylabel(r"Überfallhöhe $h_\mathrm{u}$ [m]")
+            ax[2].set_xlabel(r"Abfluss $Q$ [m³/s]")
+
+            fig.subplots_adjust(left=0.18)  # fester Rand nur für diese Figur
+            for a in ax:
+                a.yaxis.label.set_va("top")  # linksbündig
+            fig.canvas.draw()
+            r = fig.canvas.get_renderer()
+            tick_x0 = min(t.get_window_extent(r).x0 for a in ax for t in a.get_yticklabels() if t.get_visible() and t.get_text())
+            label_w = max(a.yaxis.label.get_window_extent(r).width for a in ax)
+            x_axes = ax[0].transAxes.inverted().transform((tick_x0 - label_w - 4 * fig.dpi / 72, 0))[0]
+            for a in ax:
+                a.yaxis.set_label_coords(x_axes, 0.5)
 
             if show_plot:
                 fig.show()
@@ -1477,7 +1488,7 @@ def operational_model(
             ax[1].set_ylabel("Q Labyrinth [m³/s]")
             ax[1].plot(Q_UW[:, 0], Kla_Q, label="Klappe")
             ax[1].legend()
-            ax[1].set_ylabel("Q [m³/s]")
+            ax[1].set_ylabel("Anteiliger Abfluss\n$Q$ [m³/s]")
 
             ax[2].plot(Q_UW[:, 0], Lab_upstream, marker="+", label="Labyrinth")
             ax[2].plot(Q_UW[:, 0], Kla_upstream, label="Klappe", color="c")
@@ -1485,7 +1496,8 @@ def operational_model(
             ax[2].set_ylabel("OW [m ü. NHN]")
 
             ax[3].plot(Q_UW[:, 0], Klappe_al, color="b")
-            ax[3].set_ylabel(r"$\beta$ [°]")
+            ax[3].set_ylabel("Klappenneigung\n$\\beta$ [°]")
+            ax[3].set_xlabel(r"Abfluss $Q$ [m³/s]")
 
             # ax[4].plot(Q_UW[:,0],Kla_hu)
             # ax[4].set_ylabel('$h_{u,klappe}$[{\small m}]')
@@ -1514,6 +1526,17 @@ def operational_model(
                 ax[1].axvline(x=Q_UW[const_range_end, 0], color="k", linestyle="--")
             else:
                 print("[Operational] Achtung: Stauziel im berechneten Bereich nicht erreicht.")
+
+            fig.subplots_adjust(left=0.18)  # Platz für die zweizeiligen Labels
+            for a in ax:
+                a.yaxis.label.set_va("top")  # linksbündig
+            fig.canvas.draw()
+            r = fig.canvas.get_renderer()
+            tick_x0 = min(t.get_window_extent(r).x0 for a in ax for t in a.get_yticklabels() if t.get_visible() and t.get_text())
+            label_w = max(a.yaxis.label.get_window_extent(r).width for a in ax)
+            x_axes = ax[0].transAxes.inverted().transform((tick_x0 - label_w - 4 * fig.dpi / 72, 0))[0]
+            for a in ax:
+                a.yaxis.set_label_coords(x_axes, 0.5)
 
             if show_plot:
                 fig.show()
