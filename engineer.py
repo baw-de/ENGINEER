@@ -1128,11 +1128,11 @@ def UW_interpolation(
     def plot_interpolation(interpolation, Q_con, UW, Abfluss, Unterwasser, R_squared):
         # plt.close()
         plt.figure()
-        plt.plot(Q_con, UW)
-        plt.scatter(Abfluss, Unterwasser, color="red")
-        plt.xlabel("Abfluss [m³/s]")
+        plt.plot(Q_con, UW, color="red")
+        plt.scatter(Abfluss, Unterwasser)
+        plt.xlabel(r"Abfluss $Q$ [m³/s]")
         plt.ylabel("UW [m ü. NHN]")
-        plt.text(0.5, 0.9, f"R² ({interpolation}) = {R_squared:.3f}", transform=plt.gca().transAxes)
+        #plt.text(0.5, 0.9, f"R² ({interpolation}) = {R_squared:.3f}", transform=plt.gca().transAxes)
         if save_plot:
             plt.savefig(path + f"Q_UW_interpolation_{interpolation}.svg")
             plt.savefig(path + f"Q_UW_interpolation_{interpolation}.pdf")
