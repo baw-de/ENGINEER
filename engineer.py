@@ -1243,7 +1243,17 @@ def operational_model(
 
         # Check Stauziel, SohleHoehe, LabyrinthMaxBreite, LabyrinthMaxLaenge, and LabyrinthHoehe
         fehler += input_plausibilty("Stauziel", design_upstream_water_level)
-        if include_flap_gate:
+
+        # Modus nur Klappe: ohne Labyrinth werden Klappe, Stauziel und Winkelgrenzen benötigt
+        if labyrinth_object is None:
+            if flap_gate_opject is None:
+                fehler.append("Es muss ein Labyrinth und/oder eine Klappe übergeben werden.")
+            if design_upstream_water_level is None:
+                fehler.append("Für den Modus nur Klappe muss das Stauziel angegeben werden.")
+            if max_flap_gate_angle is None or min_flap_gate_angle is None:
+                fehler.append("Für den Modus nur Klappe müssen maximaler und minimaler Klappenwinkel angegeben werden.")
+
+        if include_flap_gate or labyrinth_object is None:
             if max_flap_gate_angle is not None:
                 if not (0 <= max_flap_gate_angle <= 90):
                     fehler.append("Maximum flap gate angle must be between 0° and 90°.")
@@ -1616,10 +1626,179 @@ def operational_model(
 
         return results, results_events
 
+    def operational_model_only_flap():
+        Q_con = np.arange(0.1, np.max(discharge_vector) + interpolation_stepsize, interpolation_stepsize)
+        SZ = design_upstream_water_level
+
+        Klappe_al = np.zeros(np.size(Q_con))
+        Kla_Q = np.zeros(np.size(Q_con))
+        Kla_upstream = np.zeros(np.size(Q_con))
+        Kla_hu = np.zeros(np.size(Q_con))
+
+        flap_gate_opject.Kalpha = max_flap_gate_angle
+
+        UW_con = UW_interpolation(
+            discharge_vector,
+            downstream_water_level_vector,
+            interpolation_method,
+            Q_con=Q_con,
+            path=path,
+            show_plot=show_plot,
+            save_plot=save_plot,
+        )
+        Q_UW = np.stack((Q_con, UW_con), axis=1)
+
+        for i, (Q, UW) in enumerate(zip(Q_UW[:, 0], Q_UW[:, 1])):
+            # Ohne Labyrinth läuft der gesamte Abfluss über die Klappe (keine Kopplung)
+            flap_gate_opject.Q = Q
+            flap_gate_opject.UW = UW
+
+            def Objective_fn(Kalpha):
+                flap_gate_opject.Kalpha = Kalpha
+                flap_gate_opject.update()
+
+                return abs(flap_gate_opject.yu - SZ)
+
+            # initial values: Klappe darf bei steigendem Abfluss nicht wieder weiter öffnen
+            Kalpha0 = Klappe_al[i - 1] if i > 0 else max_flap_gate_angle
+            Kalpha_max = Klappe_al[i - 1] if i > 0 else max_flap_gate_angle
+            Kalpha_min = min_flap_gate_angle
+
+            # minmize function
+            result = minimize_scalar(Objective_fn, Kalpha0, bounds=(Kalpha_min, Kalpha_max), method="bounded")
+
+            Klappe_al[i] = result.x
+
+            # Objekt auf den gefundenen Winkel setzen, sonst steht es auf dem zuletzt probierten Winkel
+            flap_gate_opject.Kalpha = result.x
+            flap_gate_opject.update()
+
+            Kla_upstream[i] = flap_gate_opject.yu
+            Kla_hu[i] = flap_gate_opject.hu
+            Kla_Q[i] = flap_gate_opject.Q
+
+        def print_results():
+            fig, ax = plt.subplots(3, sharex=True)
+
+            ax[0].plot(Q_UW[:, 0], Q_UW[:, 1], color="r")
+            ax[0].set_ylabel("UW [m ü. NHN]")
+            ax[0].scatter(discharge_vector, downstream_water_level_vector)
+
+            ax[1].plot(Q_UW[:, 0], Kla_upstream, color="c")
+            ax[1].set_ylabel("OW [m ü. NHN]")
+
+            ax[2].plot(Q_UW[:, 0], Klappe_al, color="b")
+            ax[2].set_ylabel("Klappenneigung\n$\\beta$ [°]")
+            ax[2].set_xlabel(r"Abfluss $Q$ [m³/s]")
+
+            # Stauziel annotation: letzter Abfluss, bei dem das Stauziel noch gehalten wird
+            kla_upstream = np.round(Kla_upstream, 3)
+            constant_range = np.nonzero(kla_upstream <= design_upstream_water_level)
+            const_range = constant_range[0]
+            const_range_end = const_range[-1] if const_range.size > 0 else None
+
+            if const_range_end is not None:
+                ax[1].axvline(x=Q_UW[const_range_end, 0], color="k", linestyle="--")
+            else:
+                print("[Operational] Achtung: Stauziel im berechneten Bereich nicht erreicht.")
+
+            fig.subplots_adjust(left=0.18)  # Platz für die zweizeiligen Labels
+            for a in ax:
+                a.yaxis.label.set_va("top")  # linksbündig
+            fig.canvas.draw()
+            r = fig.canvas.get_renderer()
+            tick_x0 = min(t.get_window_extent(r).x0 for a in ax for t in a.get_yticklabels() if t.get_visible() and t.get_text())
+            label_w = max(a.yaxis.label.get_window_extent(r).width for a in ax)
+            x_axes = ax[0].transAxes.inverted().transform((tick_x0 - label_w - 4 * fig.dpi / 72, 0))[0]
+            for a in ax:
+                a.yaxis.set_label_coords(x_axes, 0.5)
+
+            if show_plot:
+                fig.show()
+
+            if save_plot:
+                if path:
+                    fig.savefig(path + "\\result.svg")
+                    fig.savefig(path + "\\result.pdf")
+                    fig.savefig(path + "\\result.png")
+                else:
+                    fig.savefig("result.svg")
+                    fig.savefig("result.pdf")
+                    fig.savefig("result.png")
+
+        def save_results():
+            # save results of all discharge values
+            results_arr = np.stack((Q_con, UW_con, Kla_upstream, Kla_Q, Klappe_al), axis=1)
+
+            results_df = pd.DataFrame(results_arr, index=range(1, len(results_arr) + 1))
+            results_col = ["Abfluss", "UW", "OW", "Klappe Q", "Klappe winkel"]
+            results_df.columns = results_col
+
+            results_df = results_df.round(2)
+
+            # Skip CSV export in server mode
+            if os.environ.get("SERVER_MODE") != "1":
+                if path:
+                    results_df.to_csv(path + "\\results.csv", sep=";", float_format="%.2f", header=results_col)
+                else:
+                    results_df.to_csv("results.csv", sep=";", float_format="%.2f", header=results_col)
+
+            results_df["hu_labyrinth"] = None
+            results_df["hu_klappe"] = Kla_hu
+
+            """save the results for specific discahrge events"""
+
+            # Get the first column (Abfluss values)
+            abfluss_values = results_arr[:, 0]
+
+            # Interpolate for each column based on Abfluss values
+            results_events = np.zeros((len(discharge_vector), results_arr.shape[1]))
+            for i in range(results_arr.shape[1]):
+                f = interp1d(abfluss_values, results_arr[:, i])
+                results_events[:, i] = f(discharge_vector)
+
+            results_events_df = pd.DataFrame(results_events, index=range(1, len(results_events) + 1))
+            results_events_col = ["Abfluss", "UW", "OW", "Klappe Q", "Klappe winkel"]
+            results_events_df.columns = results_events_col
+            results_events_df = results_events_df.round(2)
+            results_events_kla_hu = interp1d(abfluss_values, Kla_hu)(discharge_vector)
+
+            # Skip CSV export in server mode
+            if os.environ.get("SERVER_MODE") != "1":
+                if path:
+                    results_events_df.to_csv(
+                        path + "\\results_events.csv",
+                        sep=";",
+                        float_format="%.2f",
+                        header=results_events_col,
+                    )
+                else:
+                    results_events_df.to_csv(
+                        "results_events.csv",
+                        sep=";",
+                        float_format="%.2f",
+                        header=results_events_col,
+                    )
+
+            results_events_df["hu_labyrinth"] = None
+            results_events_df["hu_klappe"] = results_events_kla_hu
+
+            return results_df, results_events_df
+
+        results, results_events = save_results()
+        print_results()
+
+        return results, results_events
+
+
+
     if flap_gate_opject is None:
         results, results_events = operational_model_without_flap()
+    elif labyrinth_object is None:
+        results, results_events = operational_model_only_flap()
     else:
         results, results_events = operational_model_with_flap()
+
 
     return results, results_events
 
