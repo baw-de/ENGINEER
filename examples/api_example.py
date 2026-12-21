@@ -94,7 +94,7 @@ data = {
     "max_flap_gate_angle": 90,
     "min_flap_gate_angle": 0.0,
     "fish_body_height": 0.4,
-    "include_flap_gate": True,
+    "weir_variant": "with_flap",
 }
 
 response = requests.post(url, json=data)

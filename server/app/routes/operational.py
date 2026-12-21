@@ -5,7 +5,7 @@ import numpy as np
 from fastapi import APIRouter
 from matplotlib import pyplot as plt
 
-from engineer import EngineerInputError, FlapGate, Labyrinth, operational_model
+from engineer import EngineerInputError, FlapGate, Labyrinth, UW_interpolation, operational_model
 
 try:
     # Works when imported as server.app.routes.*
@@ -15,9 +15,43 @@ except ModuleNotFoundError:
     # Fallback for flatter package layouts.
     from .utils.api_errors import api_error_helper
     from .utils.plot_helpers import capture_current_figure_svg_bytes, store_plot_svg_bytes
-from ..schemas import OperationalModelRequest, OperationalModelResult, OperationalPoint
+from ..schemas import InterpolationRequest, InterpolationResult, OperationalModelRequest, OperationalModelResult, OperationalPoint
 
 router = APIRouter()
+
+
+@router.post("/interpolation", response_model=InterpolationResult)
+def interpolate_downstream_water_level(req: InterpolationRequest) -> InterpolationResult:
+    captured_output = io.StringIO()
+    discharge_vector = np.array(req.discharge_vector, dtype=float)
+    downstream_water_level_vector = np.array(req.downstream_water_level_vector, dtype=float)
+    q_con = np.arange(0.1, np.max(discharge_vector) + req.interpolation_stepsize, req.interpolation_stepsize)
+
+    try:
+        with contextlib.redirect_stdout(captured_output):
+            UW_interpolation(
+                discharge_vector,
+                downstream_water_level_vector,
+                req.interpolation_method,
+                Q_con=q_con,
+                path="",
+                show_plot=False,
+                save_plot=False,
+            )
+            store_plot_svg_bytes("interpolation", capture_current_figure_svg_bytes())
+    except EngineerInputError as exc:
+        raise api_error_helper(422, "input_invalid", "Interpolation input is invalid.", exc.messages) from exc
+    finally:
+        plt.close("all")
+
+    warnings = []
+    for line in captured_output.getvalue().strip().splitlines():
+        if line.startswith("[UW_interpolation]"):
+            warning = line.split("] ", 1)[-1]
+            warning = warning.partition(". ")[-1]
+            warnings.append(warning)
+
+    return InterpolationResult(plot_id="interpolation", warnings=list(set(warnings)) or None)
 
 
 @router.post("", response_model=OperationalModelResult)
@@ -27,25 +61,25 @@ def compute_operational_model(req: OperationalModelRequest) -> OperationalModelR
 
     try:
         with contextlib.redirect_stdout(captured_output):
-            # Create base labyrinth object
-            labyrinth = Labyrinth(
-                bottom_level=req.bottom_level,
-                downstream_water_level=req.downstream_water_level,
-                discharge=req.discharge,
-                labyrinth_width=req.labyrinth_width,
-                labyrinth_height=req.labyrinth_height,
-                labyrinth_length=req.labyrinth_length,
-                labyrinth_key_angle=req.labyrinth_key_angle,
-                D=req.D,
-                show_errors=True,  # Enable warnings to be captured
-                show_geometry=False,
-                show_results=False,
-                path="",
-            )
+            labyrinth = None
+            if req.weir_variant != "flap_only":
+                labyrinth = Labyrinth(
+                    bottom_level=req.bottom_level,
+                    downstream_water_level=req.downstream_water_level,
+                    discharge=req.discharge,
+                    labyrinth_width=req.labyrinth_width,
+                    labyrinth_height=req.labyrinth_height,
+                    labyrinth_length=req.labyrinth_length,
+                    labyrinth_key_angle=req.labyrinth_key_angle,
+                    D=req.D,
+                    show_errors=True,
+                    show_geometry=False,
+                    show_results=False,
+                    path="",
+                )
 
-            # Flap gate object (optional)
             flap_gate = None
-            if req.include_flap_gate:
+            if req.weir_variant in ("with_flap", "flap_only"):
                 flap_gate = FlapGate(
                     bottom_level=req.flap_gate_bottom_level,
                     downstream_water_level=req.flap_gate_downstream_water_level,
@@ -75,7 +109,7 @@ def compute_operational_model(req: OperationalModelRequest) -> OperationalModelR
                 show_plot=False,
                 save_plot=False,
                 path="",
-                include_flap_gate=req.include_flap_gate,
+                include_flap_gate=req.weir_variant == "with_flap",
             )
 
             # Keep latest operational plot so frontend can request it via /api/plots/operational.
@@ -100,7 +134,15 @@ def compute_operational_model(req: OperationalModelRequest) -> OperationalModelR
     def df_to_points(df):
         points = []
         for row in df.to_dict(orient="records"):
-            labyrinth_head = row.get("hu_labyrinth") if row.get("hu_labyrinth") is not None else row.get("Oberfallhöhe")
+            labyrinth_head = None
+            labyrinth_discharge = None
+            if req.weir_variant != "flap_only":
+                labyrinth_head = row.get("hu_labyrinth")
+                if labyrinth_head is None:
+                    labyrinth_head = row.get("Oberfallhöhe")
+                labyrinth_discharge = row.get("Labyrinth Q")
+                if labyrinth_discharge is None and req.weir_variant == "standalone":
+                    labyrinth_discharge = row.get("Abfluss")
             flap_gate_head = row.get("hu_klappe")
 
             point = OperationalPoint(
@@ -109,7 +151,7 @@ def compute_operational_model(req: OperationalModelRequest) -> OperationalModelR
                 upstream_water_level=row.get("OW"),
                 labyrinth_head_over_crest=labyrinth_head,
                 flap_gate_head_over_crest=flap_gate_head,
-                labyrinth_discharge=row.get("Labyrinth Q") if row.get("Labyrinth Q") is not None else row.get("Abfluss"),
+                labyrinth_discharge=labyrinth_discharge,
                 flap_gate_discharge=row.get("Klappe Q"),
                 flap_gate_angle=row.get("Klappe winkel"),
             )

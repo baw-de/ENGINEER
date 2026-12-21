@@ -320,37 +320,37 @@ Calculates the hydraulic parameters for a flap gate (fish-belly flap).
 
 **POST** `/operational`
 
-Simulates the operational behavior of a labyrinth weir (optionally including a flap gate) over a discharge curve and returns both the interpolated curve and the event-based points that were provided.
+Simulates the operational behavior of a labyrinth weir, a labyrinth weir with a flap gate, or a flap gate only over a discharge curve. Returns both the interpolated curve and the event-based points that were provided.
 
 #### Request Schema (Input)
 
 | Field                             | Type                | Description                                                                 | Unit     | Required |
 | --------------------------------- | ------------------- | --------------------------------------------------------------------------- | -------- | -------- |
-| `bottom_level`                    | float               | Bottom height                                                               | m a.s.l. | ✓        |
-| `downstream_water_level`          | float               | Downstream water level                                                      | m a.s.l. | ✓        |
-| `discharge`                       | float (>0)          | Reference discharge                                                         | m³/s     | ✓        |
-| `labyrinth_width`                 | float (>0)          | Total width of the labyrinth weir                                           | m        | ✓        |
-| `labyrinth_height`                | float (>0)          | Height of the labyrinth weir                                                | m        | ✓        |
-| `labyrinth_length`                | float (>0)          | Length of the labyrinth key in flow direction                               | m        | ✓        |
-| `labyrinth_key_angle`             | float (>0)          | Key angle of the labyrinth weir                                             | °        | ✓        |
+| `weir_variant`                    | string              | `standalone` (labyrinth only), `with_flap` (labyrinth with flap gate) or `flap_only` (flap gate only) | - | ✓ |
+| `bottom_level`                    | float               | Bottom height; required unless `weir_variant` is `flap_only`                 | m a.s.l. | conditional |
+| `downstream_water_level`          | float               | Downstream water level; required unless `weir_variant` is `flap_only`        | m a.s.l. | conditional |
+| `discharge`                       | float (>0)          | Reference discharge; required unless `weir_variant` is `flap_only`           | m³/s     | conditional |
+| `labyrinth_width`                 | float (>0)          | Total width of the labyrinth weir; required unless `weir_variant` is `flap_only` | m | conditional |
+| `labyrinth_height`                | float (>0)          | Height of the labyrinth weir; required unless `weir_variant` is `flap_only`  | m        | conditional |
+| `labyrinth_length`                | float (>0)          | Length of the labyrinth key; required unless `weir_variant` is `flap_only`  | m        | conditional |
+| `labyrinth_key_angle`             | float (>0)          | Key angle of the labyrinth weir; required unless `weir_variant` is `flap_only` | ° | conditional |
 | `D`                               | float               | Front wall thickness (same meaning as other labyrinth endpoints)           | m        | ✗ (default: 0.5) |
 | `discharge_vector`                | List[float (>0)] (max 500) | Discharge curve that will be interpolated                                   | m³/s     | ✓        |
 | `downstream_water_level_vector`   | List[float] (max 500)      | Water level history that matches the discharge vector                       | m a.s.l. | ✓        |
 | `interpolation_method`            | string              | Interpolation method for the hydrograph (`exponential`, `linear`, `quadratic`, `cubic`) | -      | ✗ (default: `"exponential"`) |
 | `interpolation_stepsize`          | float (>0, ≤100)           | Discharge stepsize used when filling the computed curve                     | m³/s     | ✗ (default: 1) |
-| `include_flap_gate`               | bool                | Whether to include the flap gate hydraulics in the simulation               | -        | ✓        |
-| `flap_gate_bottom_level`          | float               | Flap gate sill bottom level (required if `include_flap_gate` is `true`)     | m        | conditional |
-| `flap_gate_downstream_water_level` | float               | Flap gate downstream water level (required if `include_flap_gate` is `true`) | m        | conditional |
-| `flap_gate_discharge`             | float (>0)          | Discharge through the flap gate (required if `include_flap_gate` is `true`)  | m³/s     | conditional |
-| `flap_gate_width`                 | float (>0)          | Flap gate width (required if `include_flap_gate` is `true`)                 | m        | conditional |
-| `flap_gate_height`                | float (>0)          | Flap gate height (required if `include_flap_gate` is `true`)                | m        | conditional |
-| `flap_gate_angle`                 | float               | Flap gate angle (required if `include_flap_gate` is `true`)                 | °        | conditional |
+| `flap_gate_bottom_level`          | float               | Flap gate sill bottom level (required for `with_flap` and `flap_only`)      | m        | conditional |
+| `flap_gate_downstream_water_level` | float               | Flap gate downstream water level (required for `with_flap` and `flap_only`) | m | conditional |
+| `flap_gate_discharge`             | float (>0)          | Discharge through the flap gate (required for `with_flap` and `flap_only`)   | m³/s     | conditional |
+| `flap_gate_width`                 | float (>0)          | Flap gate width (required for `with_flap` and `flap_only`)                  | m        | conditional |
+| `flap_gate_height`                | float (>0)          | Flap gate height (required for `with_flap` and `flap_only`)                 | m        | conditional |
+| `flap_gate_angle`                 | float               | Flap gate angle (required for `with_flap` and `flap_only`)                  | °        | conditional |
 | `design_upstream_water_level`     | float               | Design upstream water level for flap gate control                          | m a.s.l. | ✓        |
-| `max_flap_gate_angle`             | float               | Maximum allowed flap gate angle                                            | °        | ✓        |
-| `min_flap_gate_angle`             | float               | Minimum allowed flap gate angle                                            | °        | ✓        |
+| `max_flap_gate_angle`             | float               | Maximum allowed flap gate angle (required for `with_flap` and `flap_only`) | °        | conditional |
+| `min_flap_gate_angle`             | float               | Minimum allowed flap gate angle (required for `with_flap` and `flap_only`) | °        | conditional |
 | `fish_body_height`                | float               | Height of the fish body used for bypass flow design                         | m        | ✓        |
 
-> **Note:** When `include_flap_gate` is `false`, the flap gate-specific fields may be omitted; when it is `true`, they are required and the `max_flap_gate_angle` / `min_flap_gate_angle` / `design_upstream_water_level` / `fish_body_height` fields must also be supplied.
+> **Note:** `weir_variant` selects the mode. Labyrinth fields are required for `standalone` and `with_flap`. Flap fields, including angle limits, are required for `with_flap` and `flap_only`. `design_upstream_water_level` and `fish_body_height` remain required.
 
 #### Response Schema (Output)
 
@@ -369,7 +369,7 @@ Simulates the operational behavior of a labyrinth weir (optionally including a f
 | `upstream_water_level`      | float    | Upstream water level computed for this discharge             |
 | `labyrinth_head_over_crest` | float \| `null` | Computed head above crest for the labyrinth curve             |
 | `flap_gate_head_over_crest`  | float \| `null` | Computed head above crest for the flap gate (if present)     |
-| `labyrinth_discharge`       | float    | Portion of discharge through the labyrinth (plain result for `results_events`) |
+| `labyrinth_discharge`       | float \| `null` | Portion of discharge through the labyrinth; `null` for `flap_only` |
 | `flap_gate_discharge`       | float \| `null` | Portion of discharge passing through the flap gate             |
 | `flap_gate_angle`           | float \| `null` | Flap gate angle at this discharge (if flap gate is included) |
 
@@ -389,7 +389,7 @@ Simulates the operational behavior of a labyrinth weir (optionally including a f
   "downstream_water_level_vector": [1.07, 1.15, 1.19, 1.25, 1.38, 1.39, 1.74, 1.74, 1.94, 2.67, 2.67],
   "interpolation_method": "exponential",
   "interpolation_stepsize": 1,
-  "include_flap_gate": true,
+  "weir_variant": "with_flap",
   "flap_gate_bottom_level": 0.1,
   "flap_gate_downstream_water_level": 1.09,
   "flap_gate_discharge": 10,
@@ -405,11 +405,41 @@ Simulates the operational behavior of a labyrinth weir (optionally including a f
 
 ---
 
-### 6. Retrieve Geometry Plot
+### 6. Preview Downstream Water-Level Interpolation
+
+**POST** `/operational/interpolation`
+
+Interpolates the downstream water-level curve and stores its SVG plot as `/plots/interpolation`. This endpoint does not run the operational model.
+
+#### Request Schema
+
+| Field | Type | Description | Required |
+| ----- | ---- | ----------- | -------- |
+| `discharge_vector` | List[float (>0)] (max 500) | Discharge observations | ✓ |
+| `downstream_water_level_vector` | List[float] (max 500) | Matching downstream water-level observations | ✓ |
+| `interpolation_method` | string | `exponential`, `linear`, `quadratic`, or `cubic` | ✗ (default: `"exponential"`) |
+| `interpolation_stepsize` | float (>0, ≤100) | Discharge step size for the plotted curve | ✗ (default: 1) |
+
+The vectors must be non-empty and have the same length.
+
+#### Response
+
+```json
+{
+  "plot_id": "interpolation",
+  "warnings": null
+}
+```
+
+Retrieve the generated SVG with **GET** `/plots/interpolation`.
+
+---
+
+### 7. Retrieve Plot
 
 **GET** `/plots/{plot_id}`
 
-Returns the cached SVG plot for the requested `plot_id` (e.g., `labyrinth` or `optimize-abc123`). Successful responses include caching headers and inline filename hints.
+Returns the cached SVG plot for the requested `plot_id` (e.g., `labyrinth`, `optimize-abc123`, `operational` or `interpolation`). Successful responses include caching headers and inline filename hints.
 
 #### Path Parameters
 
@@ -457,6 +487,7 @@ The API returns standard HTTP status codes:
   - In these cases, the endpoints return a `detail` object of the form:
     - Labyrinth / Flap: `{"message": "...", "errors": ["Error 1", "Error 2", ...]}`
     - Operational: `{"message": "Operational model input is invalid.", "errors": [...]}`.
+    - Interpolation: `{"message": "Interpolation input is invalid.", "errors": [...]}`.
 - **`500 Internal Server Error`**: Unexpected server error.
   - For `/operational` a structured JSON is returned:
     `{"message": "Operational model failed due to an internal error.", "error_type": "...", "error": "..."}`.

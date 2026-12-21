@@ -92,13 +92,17 @@ class FlapGateRequest(BaseModel):
 
 
 class OperationalModelRequest(BaseModel):
-    bottom_level: float = Field(..., description="Bottom height [m]")
-    downstream_water_level: float = Field(..., description="Downstream water level [m]")
-    discharge: confloat(gt=0) = Field(..., description="Reference discharge [m³/s]")
-    labyrinth_width: confloat(gt=0) = Field(..., description="Labyrinth weir width [m]")
-    labyrinth_height: confloat(gt=0) = Field(..., description="Labyrinth weir height [m]")
-    labyrinth_length: confloat(gt=0) = Field(..., description="Labyrinth weir length in flow direction [m]")
-    labyrinth_key_angle: confloat(gt=0) = Field(..., description="Key angle [degree]")
+    weir_variant: Literal["standalone", "with_flap", "flap_only"] = Field(
+        ...,
+        description="Operational model variant: labyrinth only, labyrinth with flap gate, or flap gate only.",
+    )
+    bottom_level: float | None = Field(None, description="Bottom height [m]")
+    downstream_water_level: float | None = Field(None, description="Downstream water level [m]")
+    discharge: confloat(gt=0) | None = Field(None, description="Reference discharge [m³/s]")
+    labyrinth_width: confloat(gt=0) | None = Field(None, description="Labyrinth weir width [m]")
+    labyrinth_height: confloat(gt=0) | None = Field(None, description="Labyrinth weir height [m]")
+    labyrinth_length: confloat(gt=0) | None = Field(None, description="Labyrinth weir length in flow direction [m]")
+    labyrinth_key_angle: confloat(gt=0) | None = Field(None, description="Key angle [degree]")
     D: confloat(gt=0) = Field(0.5, description="Front wall width [m]")
     discharge_vector: list[confloat(gt=0)] = Field(..., max_length=500, description="Discharge vector [m³/s]")
     downstream_water_level_vector: list[float] = Field(..., max_length=500, description="Downstream water level vector [m]")
@@ -131,14 +135,11 @@ class OperationalModelRequest(BaseModel):
         description="Minimum flap gate angle [degree]",
     )
     fish_body_height: float = Field(..., description="Fish body height for bypass design [m]")
-    include_flap_gate: bool = Field(
-        ...,
-        description="Whether the operational model should account for the flap gate.",
-    )
 
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
+                "weir_variant": "with_flap",
                 "bottom_level": 0.1,
                 "downstream_water_level": 1.8,
                 "discharge": 20.0,
@@ -156,7 +157,6 @@ class OperationalModelRequest(BaseModel):
                 "flap_gate_width": 1.4,
                 "flap_gate_height": 2.35,
                 "flap_gate_angle": 74.0,
-                "include_flap_gate": True,
                 "interpolation_stepsize": 1,
                 "design_upstream_water_level": 2.2,
                 "max_flap_gate_angle": 90.0,
@@ -179,8 +179,26 @@ class OperationalModelRequest(BaseModel):
         return value
 
     @model_validator(mode="after")
+    def labyrinth_values_presence(self):
+        if self.weir_variant == "flap_only":
+            return self
+        mandatory_fields = [
+            "bottom_level",
+            "downstream_water_level",
+            "discharge",
+            "labyrinth_width",
+            "labyrinth_height",
+            "labyrinth_length",
+            "labyrinth_key_angle",
+        ]
+        missing = [name for name in mandatory_fields if getattr(self, name) is None]
+        if missing:
+            raise ValueError(f"Missing labyrinth fields required for {self.weir_variant}: {missing}")
+        return self
+
+    @model_validator(mode="after")
     def flap_gate_values_presence(self):
-        if not self.include_flap_gate:
+        if self.weir_variant not in ("with_flap", "flap_only"):
             return self
         mandatory_fields = [
             "flap_gate_bottom_level",
@@ -194,9 +212,32 @@ class OperationalModelRequest(BaseModel):
         ]
         missing = [name for name in mandatory_fields if getattr(self, name) is None]
         if missing:
-            raise ValueError(f"Flap gate fields required when include_flap_gate is true: {missing}")
+            raise ValueError(f"Flap gate fields required for {self.weir_variant}: {missing}")
         if self.min_flap_gate_angle > self.max_flap_gate_angle:
             raise ValueError("Minimum flap gate angle cannot be greater than maximum flap gate angle.")
+        return self
+
+
+class InterpolationRequest(BaseModel):
+    discharge_vector: list[confloat(gt=0)] = Field(..., max_length=500, description="Discharge vector [m³/s]")
+    downstream_water_level_vector: list[float] = Field(..., max_length=500, description="Downstream water level vector [m]")
+    interpolation_method: Literal["exponential", "linear", "quadratic", "cubic"] = Field(
+        "exponential",
+        description="Interpolation method for hydrograph data ('exponential', 'linear', 'quadratic', 'cubic')",
+    )
+    interpolation_stepsize: float = Field(
+        1,
+        gt=0,
+        le=100,
+        description="Step size for interpolating discharge range [m³/s].",
+    )
+
+    @model_validator(mode="after")
+    def vectors_have_same_nonzero_length(self):
+        if not self.discharge_vector or not self.downstream_water_level_vector:
+            raise ValueError("Discharge and downstream water level vectors must not be empty.")
+        if len(self.discharge_vector) != len(self.downstream_water_level_vector):
+            raise ValueError("discharge_vector and downstream_water_level_vector must have the same length.")
         return self
 
 
@@ -253,13 +294,18 @@ class OperationalModelResult(BaseModel):
     warnings: list[str] | None = Field(None, description="Warnings generated during computation")
 
 
+class InterpolationResult(BaseModel):
+    plot_id: str = Field(..., description="Identifier for the generated interpolation plot.")
+    warnings: list[str] | None = Field(None, description="Warnings generated during interpolation.")
+
+
 class OperationalPoint(BaseModel):
     discharge: float = Field(..., description="Discharge Q [m³/s]")
     downstream_water_level: float = Field(..., description="Downstream water level UW [m]")
     upstream_water_level: float = Field(..., description="Upstream water level OW [m]")
     labyrinth_head_over_crest: float | None = Field(None, description="Labyrinth-specific head over crest (if available)")
     flap_gate_head_over_crest: float | None = Field(None, description="Flap gate-specific head over crest (if available)")
-    labyrinth_discharge: float = Field(..., description="Labyrinth discharge share [m³/s].")
+    labyrinth_discharge: float | None = Field(None, description="Labyrinth discharge share [m³/s], if available.")
     flap_gate_discharge: float | None = Field(None, description="Flap gate discharge share [m³/s].")
     flap_gate_angle: float | None = Field(
         None,
