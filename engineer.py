@@ -450,7 +450,6 @@ class Labyrinth:  # this is only one geometry
                 arrowprops=dict(arrowstyle="<->", color="black"),
             )
 
-
             if os.environ.get("SERVER_MODE") != "1":
                 plt.show()
             # plt.savefig('result-'+str(self.B)+' '+str(self.alpha)+'.jpg')
@@ -1132,7 +1131,7 @@ def UW_interpolation(
         plt.scatter(Abfluss, Unterwasser)
         plt.xlabel(r"Abfluss $Q$ [m³/s]")
         plt.ylabel("UW [m ü. NHN]")
-        #plt.text(0.5, 0.9, f"R² ({interpolation}) = {R_squared:.3f}", transform=plt.gca().transAxes)
+        # plt.text(0.5, 0.9, f"R² ({interpolation}) = {R_squared:.3f}", transform=plt.gca().transAxes)
         if save_plot:
             plt.savefig(path + f"Q_UW_interpolation_{interpolation}.svg")
             plt.savefig(path + f"Q_UW_interpolation_{interpolation}.pdf")
@@ -1312,7 +1311,7 @@ def operational_model(
             ax[0].set_ylabel("UW [m ü. NHN]")
             ax[0].scatter(discharge_vector, downstream_water_level_vector)
 
-            ax[1].plot(Q_UW[:, 0], Lab_upstream) #, label="Labyrinth")
+            ax[1].plot(Q_UW[:, 0], Lab_upstream)  # , label="Labyrinth")
             # ax[1].scatter(discharge_vector, upstream_water_level_vector, label="Ohne Labyrinth")
             ax[1].set_ylabel("OW [m ü. NHN]")
             # ax[1].legend()
@@ -1790,15 +1789,12 @@ def operational_model(
 
         return results, results_events
 
-
-
     if flap_gate_opject is None:
         results, results_events = operational_model_without_flap()
     elif labyrinth_object is None:
         results, results_events = operational_model_only_flap()
     else:
         results, results_events = operational_model_with_flap()
-
 
     return results, results_events
 
