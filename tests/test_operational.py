@@ -13,6 +13,14 @@ class TestOperationalAPI:
     def client(self):
         return TestClient(app)
 
+    def interpolation_request_data(self):
+        return {
+            "discharge_vector": [2.09, 2.79, 6.01, 11.9, 13.9],
+            "downstream_water_level_vector": [1.07, 1.15, 1.19, 1.25, 1.38],
+            "interpolation_method": "exponential",
+            "interpolation_stepsize": 1,
+        }
+
     def test_compute_operational_endpoint(self, client):
         request_data = {
             "bottom_level": 0.1,
@@ -36,7 +44,7 @@ class TestOperationalAPI:
             "max_flap_gate_angle": 90.0,
             "min_flap_gate_angle": 0.0,
             "fish_body_height": 0.4,
-            "include_flap_gate": True,
+            "weir_variant": "with_flap",
         }
 
         response = client.post("/operational", json=request_data)
@@ -98,7 +106,7 @@ class TestOperationalAPI:
             "max_flap_gate_angle": 90.0,
             "min_flap_gate_angle": 0.0,
             "fish_body_height": 0.4,
-            "include_flap_gate": True,
+            "weir_variant": "with_flap",
         }
 
         response = client.post("/operational", json=request_data)
@@ -134,7 +142,7 @@ class TestOperationalAPI:
             "max_flap_gate_angle": 90.0,
             "min_flap_gate_angle": 0.0,
             "fish_body_height": 0.4,
-            "include_flap_gate": True,
+            "weir_variant": "with_flap",
         }
 
         response = client.post("/operational", json=request_data)
@@ -169,7 +177,7 @@ class TestOperationalAPI:
             "max_flap_gate_angle": 90.0,
             "min_flap_gate_angle": 0.0,
             "fish_body_height": 0.4,
-            "include_flap_gate": True,
+            "weir_variant": "with_flap",
         }
 
         response = client.post("/operational", json=request_data)
@@ -239,7 +247,7 @@ class TestOperationalAPI:
             "max_flap_gate_angle": 120.0,
             "min_flap_gate_angle": 0.0,
             "fish_body_height": 0.4,
-            "include_flap_gate": True,
+            "weir_variant": "with_flap",
         }
 
         response = client.post("/operational", json=request_data)
@@ -276,7 +284,7 @@ class TestOperationalAPI:
             "max_flap_gate_angle": 90.0,
             "min_flap_gate_angle": 0.0,
             "fish_body_height": 0.4,
-            "include_flap_gate": True,
+            "weir_variant": "with_flap",
         }
 
         response = client.post("/operational", json=request_data)
@@ -314,7 +322,7 @@ class TestOperationalAPI:
             "max_flap_gate_angle": 90.0,
             "min_flap_gate_angle": 0.0,
             "fish_body_height": 0.4,
-            "include_flap_gate": True,
+            "weir_variant": "with_flap",
         }
 
         response = client.post("/operational", json=request_data)
@@ -352,7 +360,7 @@ class TestOperationalAPI:
             "max_flap_gate_angle": 90.0,
             "min_flap_gate_angle": 0.0,
             "fish_body_height": 0.4,
-            "include_flap_gate": True,
+            "weir_variant": "with_flap",
         }
 
         # Test exponential interpolation (default)
@@ -391,9 +399,74 @@ class TestOperationalAPI:
             "max_flap_gate_angle": 90.0,
             "min_flap_gate_angle": 90.0,
             "fish_body_height": 0.4,
-            "include_flap_gate": True,
+            "weir_variant": "with_flap",
         }
 
         response = client.post("/operational", json=request_data)
         assert response.status_code == 200
         assert len(response.json()["results"]) > 0
+
+    def test_compute_operational_endpoint_flap_only(self, client):
+        request_data = {
+            "weir_variant": "flap_only",
+            "discharge_vector": [2.09, 2.79, 6.01],
+            "downstream_water_level_vector": [1.07, 1.15, 1.19],
+            "interpolation_method": "exponential",
+            "flap_gate_bottom_level": 0.1,
+            "flap_gate_downstream_water_level": 1.09,
+            "flap_gate_discharge": 10.0,
+            "flap_gate_width": 1.4,
+            "flap_gate_height": 2.35,
+            "flap_gate_angle": 74.0,
+            "design_upstream_water_level": 2.2,
+            "max_flap_gate_angle": 90.0,
+            "min_flap_gate_angle": 0.0,
+            "fish_body_height": 0.4,
+        }
+
+        response = client.post("/operational", json=request_data)
+        assert response.status_code == 200
+
+        first_result = response.json()["results"][0]
+        assert first_result["labyrinth_discharge"] is None
+        assert first_result["labyrinth_head_over_crest"] is None
+        assert first_result["flap_gate_discharge"] == first_result["discharge"]
+
+    def test_compute_operational_endpoint_flap_only_requires_flap_fields(self, client):
+        request_data = {
+            "weir_variant": "flap_only",
+            "discharge_vector": [2.09, 2.79, 6.01],
+            "downstream_water_level_vector": [1.07, 1.15, 1.19],
+            "interpolation_method": "exponential",
+        }
+
+        response = client.post("/operational", json=request_data)
+        assert response.status_code == 422
+
+    def test_interpolation_endpoint_returns_plot(self, client):
+        response = client.post("/operational/interpolation", json=self.interpolation_request_data())
+
+        assert response.status_code == 200
+        assert response.json()["plot_id"] == "interpolation"
+
+        plot_response = client.get("/plots/interpolation")
+        assert plot_response.status_code == 200
+        assert plot_response.headers["content-type"].startswith("image/svg+xml")
+        assert b"<svg" in plot_response.content
+
+    def test_interpolation_endpoint_rejects_different_vector_lengths(self, client):
+        request_data = self.interpolation_request_data()
+        request_data["downstream_water_level_vector"].pop()
+
+        response = client.post("/operational/interpolation", json=request_data)
+
+        assert response.status_code == 422
+        assert any("same length" in error["msg"] for error in response.json()["detail"])
+
+    def test_interpolation_endpoint_rejects_invalid_method(self, client):
+        request_data = self.interpolation_request_data()
+        request_data["interpolation_method"] = "invalid"
+
+        response = client.post("/operational/interpolation", json=request_data)
+
+        assert response.status_code == 422
